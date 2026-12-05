@@ -1,0 +1,20 @@
+%YAML:1.0
+# 色调范围为 0～179。半径使用原图像素，填 0 表示自动估计。
+hue_min: 26
+hue_max: 58
+saturation_min: 38
+value_min: 40
+green_red_min: 2
+green_blue_min: 5
+radius: 0.
+min_radius_fraction: 0.009
+seed_support: 0.64
+relaxed_support: 0.50
+min_radius_ratio: 0.65
+max_radius_ratio: 1.4
+hough_votes: 12.
+dense_occupancy: 0.42
+dense_support: 0.20
+color_fraction: 0.82
+max_saturation: 130.
+max_value_stddev: 21.

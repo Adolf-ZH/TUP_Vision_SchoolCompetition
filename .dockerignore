@@ -1,0 +1,6 @@
+.git
+build*
+results*
+dist
+*.avi
+*.zip

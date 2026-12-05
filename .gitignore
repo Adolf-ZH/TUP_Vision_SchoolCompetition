@@ -1,0 +1,8 @@
+/build*/
+/results*/
+/test-output/
+/dist/
+*.avi
+*.zip
+*.log
+.DS_Store
