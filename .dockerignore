@@ -1,6 +1,6 @@
 .git
 build*
-results*
+result
 dist
 *.avi
 *.zip

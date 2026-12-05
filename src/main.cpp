@@ -22,14 +22,18 @@ using namespace std;
 namespace fs = std::filesystem;
 namespace {
 struct Options {
-    fs::path input, output = "results", config, video;
+    fs::path input;
+    fs::path output = "result";
+    fs::path config;
+    fs::path video;
     double radius = -1;
-    bool show = false, debug = false;
+    bool show = false;
+    bool debug = false;
 };
 void usage() {
     cout << "Green 17mm pellet counter (C++ / OpenCV)\n"
             "Usage: pellet_counter --input IMAGE_OR_DIRECTORY [options]\n"
-            "  --output DIR      Output folder (default: results)\n"
+            "  --output DIR      Output folder (default: result)\n"
             "  --config FILE     YAML detector configuration\n"
             "  --radius PIXELS   Override the small-ball radius; 0 = automatic\n"
             "  --debug           Save masks and distance maps\n"
@@ -103,7 +107,7 @@ Mat videoFrame(const Mat &im, const string &title) {
     const double scale = std::min(1240. / im.cols, 650. / im.rows);
     resize(im, resized, {}, scale, scale, INTER_AREA);
     resized.copyTo(frame(Rect((1280 - resized.cols) / 2, 50, resized.cols, resized.rows)));
-    putText(frame, title, {20, 30}, FONT_HERSHEY_SIMPLEX, .7, {255, 255, 255}, 1, LINE_AA);
+    putText(frame, title, {20, 30}, FONT_HERSHEY_SIMPLEX, 0.7, {255, 255, 255}, 1, LINE_AA);
     return frame;
 }
 // 把每个球的位置和判定依据保存下来，便于对照原图检查。
@@ -115,7 +119,7 @@ void writeDetails(const fs::path &path, const fs::path &input, const pellet::Res
         << r.estimated_radius << "dense" << int(r.densely_packed) << "milliseconds"
         << r.milliseconds << "balls"
         << "[";
-    for (const auto &b : r.balls) {
+    for (const pellet::Detection &b : r.balls) {
         const int x = std::max(0, cvFloor(b.center.x - b.radius)),
                   y = std::max(0, cvFloor(b.center.y - b.radius));
         const int right = std::min(r.mask.cols, cvCeil(b.center.x + b.radius) + 1);
@@ -132,30 +136,41 @@ int main(int argc, char **argv) {
     try {
         if (argc == 1 || (argc == 2 && string(argv[1]) == "--help")) {
             usage();
-            return argc == 1 ? 2 : 0;
+            if (argc == 1) {
+                return 2;
+            }
+            return 0;
         }
         const Options options = parse(argc, argv);
-        auto config = options.config.empty() ? pellet::Config{}
-                                             : pellet::Config::load(options.config.string());
-        if (options.radius >= 0)
+        pellet::Config config;
+        if (!options.config.empty()) {
+            config = pellet::Config::load(options.config.string());
+        }
+        if (options.radius >= 0) {
             config.radius = options.radius;
+        }
         const pellet::Detector detector(config);
         vector<fs::path> inputs;
-        if (fs::is_regular_file(options.input))
+        if (fs::is_regular_file(options.input)) {
             inputs.push_back(options.input);
-        else if (fs::is_directory(options.input)) {
-            for (const auto &entry : fs::directory_iterator(options.input))
-                if (entry.is_regular_file() && isImage(entry.path()))
+        } else if (fs::is_directory(options.input)) {
+            for (const fs::directory_entry &entry : fs::directory_iterator(options.input)) {
+                if (entry.is_regular_file() && isImage(entry.path())) {
                     inputs.push_back(entry.path());
-        } else
+                }
+            }
+        } else {
             throw runtime_error("Input does not exist: " + options.input.string());
+        }
         std::sort(inputs.begin(), inputs.end());
-        if (inputs.empty())
+        if (inputs.empty()) {
             throw runtime_error("No images found");
+        }
         fs::create_directories(options.output);
         ofstream summary(options.output / "counts.csv");
-        if (!summary)
+        if (!summary) {
             throw runtime_error("Cannot create counts.csv");
+        }
         summary << "file,count,estimated_radius_px,dense,milliseconds,status\n";
         VideoWriter video;
         if (!options.video.empty()) {
@@ -168,14 +183,14 @@ int main(int argc, char **argv) {
         }
         bool preview = options.show;
         int failed = 0;
-        for (const auto &input : inputs) {
+        for (const fs::path &input : inputs) {
             try {
                 const Mat image = imread(input.string(), IMREAD_COLOR);
                 if (image.empty())
                     throw runtime_error("Cannot decode input image");
                 // 输出名保留原图的扩展名，避免同名的 JPG 和 PNG 相互覆盖。
                 const string prefix = input.filename().string();
-                const auto result = detector.run(image);
+                const pellet::Result result = detector.run(image);
                 save(options.output / (prefix + "_annotated.jpg"), result.annotated);
                 writeDetails(options.output / (prefix + "_detections.json"), input, result);
                 if (options.debug) {
@@ -186,13 +201,15 @@ int main(int argc, char **argv) {
                     save(options.output / (prefix + "_distance.png"), distance);
                 }
                 if (video.isOpened()) {
-                    auto frame = videoFrame(image, prefix + " | INPUT");
-                    for (int f = 0; f < 10; ++f)
+                    Mat frame = videoFrame(image, prefix + " | INPUT");
+                    for (int f = 0; f < 10; ++f) {
                         video.write(frame);
+                    }
                     frame = videoFrame(result.annotated,
                                        prefix + " | COUNT = " + to_string(result.balls.size()));
-                    for (int f = 0; f < 30; ++f)
+                    for (int f = 0; f < 30; ++f) {
                         video.write(frame);
+                    }
                 }
                 summary << csv(input.string()) << ',' << result.balls.size() << ','
                         << result.estimated_radius << ',' << result.densely_packed << ','
@@ -214,10 +231,14 @@ int main(int argc, char **argv) {
             }
         }
         video.release();
-        if (!summary)
+        if (!summary) {
             throw runtime_error("Failed while writing counts.csv");
+        }
         cout << "Results: " << fs::absolute(options.output) << '\n';
-        return failed ? 1 : 0;
+        if (failed > 0) {
+            return 1;
+        }
+        return 0;
     } catch (const exception &e) {
         cerr << "Error: " << e.what() << '\n';
         return 2;

@@ -18,7 +18,7 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 docker build -t green-pellet-counter .
-docker run --rm -v "$PWD/my-images:/data:ro" -v "$PWD/results:/output" \
+docker run --rm -v "$PWD/my-images:/data:ro" -v "$PWD/result:/output" \
   green-pellet-counter --input /data --config config/default.yaml --output /output
 ```
 
@@ -27,13 +27,13 @@ Docker 镜像会在构建时运行合成测试；具体镜像构建仍需在自�
 ## 使用
 
 ```bash
-./build/pellet_counter --input photo.jpg --config config/default.yaml --output results
-./build/pellet_counter --input my-images --output results --debug
-./build/pellet_counter --input photo.jpg --radius 24 --output results --show
-bash tools/run_demo.sh my-images results
+./build/pellet_counter --input photo.jpg --config config/default.yaml --output result
+./build/pellet_counter --input my-images --output result --debug
+./build/pellet_counter --input photo.jpg --radius 24 --output result --show
+bash tools/run_demo.sh my-images result
 ```
 
-`--input` 接受单张图片或目录；目录模式只扫描当前层，支持 JPG、PNG、BMP、TIFF、WebP。`--output` 默认为 `results`。`--config` 读取 OpenCV YAML 配置，省略时使用代码中的同一组默认值。`--radius` 为小球在**原图中的像素半径**，0 表示自动估计；它不是毫米值。`--debug` 保存中间掩膜和距离图。`--show` 打开预览窗口，按任意键查看下一张，Esc 关闭预览。`--video FILE.avi` 生成 MJPEG 演示视频，需有相应的 OpenCV 视频编码支持。
+`--input` 接受单张图片或目录；目录模式只扫描当前层，支持 JPG、PNG、BMP、TIFF、WebP。`--output` 默认为 `result`。`--config` 读取 OpenCV YAML 配置，省略时使用代码中的同一组默认值。`--radius` 为小球在**原图中的像素半径**，0 表示自动估计；它不是毫米值。`--debug` 保存中间掩膜和距离图。`--show` 打开预览窗口，按任意键查看下一张，Esc 关闭预览。`--video FILE.avi` 生成 MJPEG 演示视频，需有相应的 OpenCV 视频编码支持。
 
 无桌面环境下不要启用 `--show`。建议把输入与输出放在不同目录，避免将上次生成的标注图再次当作输入。
 

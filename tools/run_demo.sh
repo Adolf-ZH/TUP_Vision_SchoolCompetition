@@ -8,4 +8,4 @@ cd "$(dirname "$0")/.."
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ctest --test-dir build --output-on-failure
-./build/pellet_counter --input "$1" --config config/default.yaml --output "${2:-results}" --debug
+./build/pellet_counter --input "$1" --config config/default.yaml --output "${2:-result}" --debug

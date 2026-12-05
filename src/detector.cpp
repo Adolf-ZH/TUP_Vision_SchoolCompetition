@@ -17,19 +17,32 @@ const int RAY_COUNT = 72;          // 检查圆周时的采样方向数
 const double MIN_ROUNDNESS = 0.85; // 孤立轮廓的最小圆度
 const double MIN_ARC_AREA = 0.42;  // 可见绿色面积占包围圆面积的下限
 const double MAX_ARC_AREA = 0.80;  // 可见绿色面积占包围圆面积的上限
+
+bool isFraction(double value) { return std::isfinite(value) && value >= 0 && value <= 1; }
+
+bool hasMoreSupport(const Detection &first, const Detection &second) {
+    return first.support > second.support;
+}
+
+bool comesBefore(const Detection &first, const Detection &second) {
+    if (first.center.y != second.center.y) {
+        return first.center.y < second.center.y;
+    }
+    return first.center.x < second.center.x;
+}
 // 从球心沿 72 个方向寻找绿色边界，统计边界距离接近半径的方向比例。
 float boundarySupport(const Mat &mask, const Detection &c) {
     int supported = 0;
     for (int ray = 0; ray < RAY_COUNT; ++ray) {
         const double angle = ray * 2 * CV_PI / RAY_COUNT;
-        for (double ratio = .5; ratio < 1.56; ratio += .03) {
+        for (double ratio = 0.5; ratio < 1.56; ratio += 0.03) {
             const int x = cvRound(c.center.x + std::cos(angle) * ratio * c.radius);
             const int y = cvRound(c.center.y + std::sin(angle) * ratio * c.radius);
             // 射线走出了照片，此方向缺少可用的边界。
             if (x < 0 || x >= mask.cols || y < 0 || y >= mask.rows)
                 break;
             if (mask.at<unsigned char>(y, x) == 0) {
-                if (ratio > .75 && ratio < 1.3)
+                if (ratio > 0.75 && ratio < 1.3)
                     ++supported;
                 break;
             }
@@ -65,10 +78,10 @@ bool isolatedShape(const Mat &mask, const Detection &c) {
     vector<vector<Point>> contours;
     findContours(mask(roi), contours, RETR_EXTERNAL, CHAIN_APPROX_SIMPLE);
     const Point2f local = c.center - Point2f(float(roi.x), float(roi.y));
-    for (const auto &contour : contours) {
+    for (const vector<Point> &contour : contours) {
         if (pointPolygonTest(contour, local, false) < 0)
             continue;
-        const auto bounds = boundingRect(contour);
+        const Rect bounds = boundingRect(contour);
         if (bounds.x == 0 || bounds.y == 0 || bounds.br().x >= roi.width ||
             bounds.br().y >= roi.height)
             return true;
@@ -85,7 +98,7 @@ bool isolatedShape(const Mat &mask, const Detection &c) {
 }
 // 只检查球心附近的像素，计算绿色占比、饱和度中位数和亮度波动。
 bool plausibleColor(const Mat &hsv, const Mat &mask, const Detection &c, const Config &cfg) {
-    const float r = c.radius * .8f;
+    const float r = c.radius * 0.8f;
     const Rect roi = Rect(cvFloor(c.center.x - r), cvFloor(c.center.y - r), cvCeil(2 * r) + 1,
                           cvCeil(2 * r) + 1) &
                      Rect(0, 0, mask.cols, mask.rows);
@@ -98,7 +111,7 @@ bool plausibleColor(const Mat &hsv, const Mat &mask, const Detection &c, const C
         for (int x = roi.x; x < roi.br().x; ++x) {
             if (norm(Point2f(float(x), float(y)) - c.center) >= r)
                 continue;
-            const auto pixel = hsv.at<Vec3b>(y, x);
+            const Vec3b pixel = hsv.at<Vec3b>(y, x);
             saturation.push_back(pixel[1]);
             sum += pixel[2];
             sqsum += double(pixel[2]) * pixel[2];
@@ -117,11 +130,11 @@ bool plausibleColor(const Mat &hsv, const Mat &mask, const Detection &c, const C
 // 距离图的局部峰顶给出候选球心。同一个平坦峰顶只取一次。
 vector<Detection> distancePeaks(const Mat &distance, const Mat &mask, const Config &cfg) {
     const int longest = std::max(mask.rows, mask.cols);
-    const int kernel = std::max(5, (int(longest * .012) / 2) * 2 + 1);
+    const int kernel = std::max(5, (int(longest * 0.012) / 2) * 2 + 1);
     Mat dilated, maxima, labels, stats, centers;
     dilate(distance, dilated, Mat::ones(kernel, kernel, CV_8U));
-    maxima =
-        (distance >= dilated - .001) & (distance > std::max(2., longest * cfg.min_radius_fraction));
+    maxima = (distance >= dilated - 0.001) &
+             (distance > std::max(2., longest * cfg.min_radius_fraction));
     const int n = connectedComponentsWithStats(maxima, labels, stats, centers);
     vector<Detection> peaks;
     for (int i = 1; i < n; ++i) {
@@ -133,22 +146,23 @@ vector<Detection> distancePeaks(const Mat &distance, const Mat &mask, const Conf
         if (c.support >= cfg.relaxed_support && isolatedShape(mask, c))
             peaks.push_back(c);
     }
-    std::stable_sort(peaks.begin(), peaks.end(),
-                     [](const auto &a, const auto &b) { return a.support > b.support; });
+    std::stable_sort(peaks.begin(), peaks.end(), hasMoreSupport);
     vector<Detection> kept;
-    for (const auto &c : peaks)
-        if (!overlaps(c, kept, 1.15))
+    for (const Detection &c : peaks) {
+        if (!overlaps(c, kept, 1.15)) {
             kept.push_back(c);
+        }
+    }
     return kept;
 }
 // 数一数每个半径附近有多少个相似半径，选出邻居最多的那个。
 float dominantRadius(const vector<Detection> &seeds) {
     float best = 0;
     std::size_t best_count = 0;
-    for (const auto &c : seeds) {
+    for (const Detection &c : seeds) {
         std::size_t count = 0;
         for (const Detection &other : seeds) {
-            if (other.radius >= .8 * c.radius && other.radius <= 1.25 * c.radius) {
+            if (other.radius >= 0.8 * c.radius && other.radius <= 1.25 * c.radius) {
                 ++count;
             }
         }
@@ -167,12 +181,13 @@ Mat getGreenMask(const Mat &bgr, const Config &cfg, Mat &hsv) {
             Scalar(cfg.hue_max, 255, 255), mask);
     for (int y = 0; y < bgr.rows; ++y)
         for (int x = 0; x < bgr.cols; ++x) {
-            const auto v = bgr.at<Vec3b>(y, x);
-            if (int(v[1]) - v[2] < cfg.green_red_min || int(v[1]) - v[0] < cfg.green_blue_min)
+            const Vec3b pixel = bgr.at<Vec3b>(y, x);
+            if (int(pixel[1]) - pixel[2] < cfg.green_red_min ||
+                int(pixel[1]) - pixel[0] < cfg.green_blue_min)
                 mask.at<unsigned char>(y, x) = 0;
         }
     // 闭运算填上小孔，中值滤波去除零散噪点。
-    const int k = std::max(5, (int(std::max(bgr.rows, bgr.cols) * .003) / 2) * 2 + 1);
+    const int k = std::max(5, (int(std::max(bgr.rows, bgr.cols) * 0.003) / 2) * 2 + 1);
     morphologyEx(mask, mask, MORPH_CLOSE, getStructuringElement(MORPH_ELLIPSE, {k, k}));
     medianBlur(mask, mask, 5);
     return mask;
@@ -186,13 +201,14 @@ void findRoundPellets(const Mat &bgr, const Mat &hsv, const Config &cfg,
     cvtColor(bgr, gray, COLOR_BGR2GRAY);
     GaussianBlur(gray, gray, {5, 5}, 1);
     vector<Vec3f> circles;
-    const int rmin = std::max(2, cvRound(.8 * result.estimated_radius));
+    const int rmin = std::max(2, cvRound(0.8 * result.estimated_radius));
     const int rmax = std::max(rmin + 1, cvRound(1.25 * result.estimated_radius));
     HoughCircles(gray, circles, HOUGH_GRADIENT, 1, std::max(2., 1.25 * result.estimated_radius), 55,
                  cfg.hough_votes, rmin, rmax);
     double occupied = 0;
-    for (const auto &v : circles)
-        occupied += CV_PI * v[2] * v[2];
+    for (const Vec3f &circle_data : circles) {
+        occupied += CV_PI * circle_data[2] * circle_data[2];
+    }
     result.densely_packed = occupied / (double(bgr.rows) * bgr.cols) > cfg.dense_occupancy;
     // 再从绿色掩膜找一遍圆，补充灰度反差较弱的目标。
     Mat smooth_mask;
@@ -201,8 +217,8 @@ void findRoundPellets(const Mat &bgr, const Mat &hsv, const Config &cfg,
     HoughCircles(smooth_mask, mask_circles, HOUGH_GRADIENT, 1,
                  std::max(2., 1.25 * result.estimated_radius), 55, cfg.hough_votes, rmin, rmax);
     circles.insert(circles.end(), mask_circles.begin(), mask_circles.end());
-    for (const auto &v : circles) {
-        Detection c{{v[0], v[1]}, v[2], 0, "hough"};
+    for (const Vec3f &circle_data : circles) {
+        Detection c{{circle_data[0], circle_data[1]}, circle_data[2], 0, "hough"};
         if (overlaps(c, result.balls, 1.1) || !plausibleColor(hsv, result.mask, c, cfg) ||
             !isolatedShape(result.mask, c))
             continue;
@@ -219,22 +235,22 @@ void findRoundPellets(const Mat &bgr, const Mat &hsv, const Config &cfg,
 void findCoveredPellets(Result &result) {
     vector<vector<Point>> contours;
     findContours(result.mask, contours, RETR_EXTERNAL, CHAIN_APPROX_NONE);
-    for (const auto &contour : contours) {
+    for (const vector<Point> &contour : contours) {
         Detection c;
         minEnclosingCircle(contour, c.center, c.radius);
-        if (c.radius < .85 * result.estimated_radius || c.radius > 1.18 * result.estimated_radius ||
-            overlaps(c, result.balls, 1.1))
+        if (c.radius < 0.85 * result.estimated_radius ||
+            c.radius > 1.18 * result.estimated_radius || overlaps(c, result.balls, 1.1))
             continue;
         const double coverage = contourArea(contour) / (CV_PI * c.radius * c.radius);
         if (coverage < MIN_ARC_AREA || coverage > MAX_ARC_AREA)
             continue;
         int arc = 0;
-        for (const auto &point : contour) {
+        for (const Point &point : contour) {
             const double distance = norm(Point2f(point) - c.center);
-            if (distance >= .84 * c.radius)
+            if (distance >= 0.84 * c.radius)
                 ++arc;
         }
-        if (arc < .29 * 2 * CV_PI * c.radius)
+        if (arc < 0.29 * 2 * CV_PI * c.radius)
             continue;
         c.support = boundarySupport(result.mask, c);
         c.source = "visible_arc";
@@ -244,44 +260,40 @@ void findCoveredPellets(Result &result) {
 
 void drawResult(Result &result, const Mat &bgr) {
     result.annotated = bgr.clone();
-    std::sort(result.balls.begin(), result.balls.end(), [](const auto &a, const auto &b) {
-        if (a.center.y != b.center.y)
-            return a.center.y < b.center.y;
-        return a.center.x < b.center.x;
-    });
+    std::sort(result.balls.begin(), result.balls.end(), comesBefore);
     int id = 0;
-    for (const auto &ball : result.balls) {
+    for (const Detection &ball : result.balls) {
         const int r = cvCeil(ball.radius);
         const Point center(cvRound(ball.center.x), cvRound(ball.center.y));
-        const auto box =
+        const Rect box =
             Rect(center.x - r, center.y - r, 2 * r + 1, 2 * r + 1) & Rect(0, 0, bgr.cols, bgr.rows);
         rectangle(result.annotated, box, {0, 0, 255}, 2);
         // 黄色圆圈表示按球心和半径拟合的外形。
         circle(result.annotated, center, r, {0, 220, 255}, 1, LINE_AA);
         putText(result.annotated, to_string(++id), {box.x, std::max(15, box.y - 3)},
-                FONT_HERSHEY_SIMPLEX, .5, {0, 0, 0}, 3, LINE_AA);
+                FONT_HERSHEY_SIMPLEX, 0.5, {0, 0, 0}, 3, LINE_AA);
         putText(result.annotated, to_string(id), {box.x, std::max(15, box.y - 3)},
-                FONT_HERSHEY_SIMPLEX, .5, {255, 255, 255}, 1, LINE_AA);
+                FONT_HERSHEY_SIMPLEX, 0.5, {255, 255, 255}, 1, LINE_AA);
     }
     rectangle(result.annotated, {0, 0}, {std::min(310, bgr.cols), std::min(40, bgr.rows)},
               {30, 30, 30}, FILLED);
-    putText(result.annotated, "Green pellets: " + to_string(id), {8, 27}, FONT_HERSHEY_SIMPLEX, .7,
+    putText(result.annotated, "Green pellets: " + to_string(id), {8, 27}, FONT_HERSHEY_SIMPLEX, 0.7,
             {0, 255, 0}, 2, LINE_AA);
 }
 } // namespace
 void Config::validate() const {
-    auto fraction = [](double x) { return std::isfinite(x) && x >= 0 && x <= 1; };
     if (hue_min < 0 || hue_max > 179 || hue_min > hue_max || saturation_min < 0 ||
         saturation_min > 255 || value_min < 0 || value_min > 255 || green_red_min < 0 ||
         green_red_min > 255 || green_blue_min < 0 || green_blue_min > 255 ||
         !std::isfinite(radius) || radius < 0 || !std::isfinite(min_radius_fraction) ||
-        min_radius_fraction <= 0 || min_radius_fraction > .25 || !fraction(seed_support) ||
-        !fraction(relaxed_support) || relaxed_support > seed_support || !fraction(dense_support) ||
-        !fraction(color_fraction) || !std::isfinite(min_radius_ratio) || min_radius_ratio <= 0 ||
-        min_radius_ratio > 1 || !std::isfinite(max_radius_ratio) || max_radius_ratio < 1 ||
-        max_radius_ratio > 3 || !std::isfinite(hough_votes) || hough_votes <= 0 ||
-        !fraction(dense_occupancy) || !std::isfinite(max_saturation) || max_saturation < 0 ||
-        max_saturation > 255 || !std::isfinite(max_value_stddev) || max_value_stddev <= 0)
+        min_radius_fraction <= 0 || min_radius_fraction > 0.25 || !isFraction(seed_support) ||
+        !isFraction(relaxed_support) || relaxed_support > seed_support ||
+        !isFraction(dense_support) || !isFraction(color_fraction) ||
+        !std::isfinite(min_radius_ratio) || min_radius_ratio <= 0 || min_radius_ratio > 1 ||
+        !std::isfinite(max_radius_ratio) || max_radius_ratio < 1 || max_radius_ratio > 3 ||
+        !std::isfinite(hough_votes) || hough_votes <= 0 || !isFraction(dense_occupancy) ||
+        !std::isfinite(max_saturation) || max_saturation < 0 || max_saturation > 255 ||
+        !std::isfinite(max_value_stddev) || max_value_stddev <= 0)
         throw invalid_argument("Invalid detector configuration");
 }
 Config Config::load(const string &path) {
@@ -351,28 +363,34 @@ Detector::Detector(Config config) : config_(config) { config_.validate(); }
 Result Detector::run(const Mat &bgr) const {
     if (bgr.empty() || bgr.type() != CV_8UC3 || bgr.rows < 16 || bgr.cols < 16)
         throw invalid_argument("Expected a nonempty BGR8 image of at least 16x16");
-    const auto start = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     Result result;
     Mat hsv;
     result.mask = getGreenMask(bgr, config_, hsv);
     // 距离峰给出候选球心，高支持率的候选用于估计小球半径。
     distanceTransform(result.mask, result.distance, DIST_L2, 5);
     GaussianBlur(result.distance, result.distance, {0, 0}, 1);
-    const auto peaks = distancePeaks(result.distance, result.mask, config_);
+    const vector<Detection> peaks = distancePeaks(result.distance, result.mask, config_);
     vector<Detection> seeds;
-    for (const auto &c : peaks)
-        if (c.support >= config_.seed_support)
+    for (const Detection &c : peaks) {
+        if (c.support >= config_.seed_support) {
             seeds.push_back(c);
-    result.estimated_radius = config_.radius > 0 ? config_.radius : dominantRadius(seeds);
+        }
+    }
+    if (config_.radius > 0) {
+        result.estimated_radius = config_.radius;
+    } else {
+        result.estimated_radius = dominantRadius(seeds);
+    }
     if (result.estimated_radius > 0) {
-        for (const auto &c : seeds) {
+        for (const Detection &c : seeds) {
             if (c.radius >= result.estimated_radius * config_.min_radius_ratio &&
                 c.radius <= result.estimated_radius * config_.max_radius_ratio)
                 result.balls.push_back(c);
         }
         // 粘连处的边界可能不完整，用附近已经确认的小球辅助判断。
-        const auto strong = result.balls;
-        for (const auto &c : peaks) {
+        const vector<Detection> strong = result.balls;
+        for (const Detection &c : peaks) {
             if (c.support >= config_.seed_support ||
                 c.radius < result.estimated_radius * config_.min_radius_ratio ||
                 c.radius > result.estimated_radius * config_.max_radius_ratio ||
