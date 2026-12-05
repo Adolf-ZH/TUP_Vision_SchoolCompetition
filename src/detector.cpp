@@ -12,7 +12,8 @@ using namespace std;
 // 绿色弹丸检测
 namespace pellet {
 namespace {
-// 弹丸几何筛选参数
+// 下面是内部几何阈值。它们与公开配置一起控制候选筛选，
+// 均由示例场景调试得到，并不是物理尺寸或通用概率。
 const int RAY_COUNT = 72;          // 检查圆周时的采样方向数
 const double MIN_ROUNDNESS = 0.85; // 孤立轮廓的最小圆度
 const double MIN_ARC_AREA = 0.42;  // 可见绿色面积占包围圆面积的下限
@@ -30,11 +31,15 @@ bool comesBefore(const Detection &first, const Detection &second) {
     }
     return first.center.x < second.center.x;
 }
-// 从球心沿 72 个方向寻找绿色边界，统计边界距离接近半径的方向比例。
+// 从候选中心沿 72 个方向向外扫描掩膜。
+// 每个方向第一次遇到非绿色像素时，若距离在候选半径的 0.75～1.3 倍之间，
+// 就认为这个方向支持“这里是一个圆”。返回支持方向数 / 总方向数。
+// 出界的方向不会加分，因此靠近图像边缘的球可能得到偏低的值。
 float boundarySupport(const Mat &mask, const Detection &c) {
     int supported = 0;
     for (int ray = 0; ray < RAY_COUNT; ++ray) {
         const double angle = ray * 2 * CV_PI / RAY_COUNT;
+        // 从半径的一半开始扫描，避免中心附近的噪点直接成为边界。
         for (double ratio = 0.5; ratio < 1.56; ratio += 0.03) {
             const int x = cvRound(c.center.x + std::cos(angle) * ratio * c.radius);
             const int y = cvRound(c.center.y + std::sin(angle) * ratio * c.radius);
@@ -51,6 +56,7 @@ float boundarySupport(const Mat &mask, const Detection &c) {
     return static_cast<float>(supported) / RAY_COUNT;
 }
 // 只统计第一轮已经确认的小球，避免新补出的候选相互支持。
+// limit 是中心之间的最大像素距离，并非两个圆是否相交的判断。
 int countNeighbours(const Detection &ball, const vector<Detection> &confirmed, double limit) {
     int count = 0;
     for (const Detection &other : confirmed) {
@@ -60,6 +66,8 @@ int countNeighbours(const Detection &ball, const vector<Detection> &confirmed, d
     }
     return count;
 }
+// 候选中心过近时只保留一个，防止距离峰和霍夫圆重复计数。
+// factor 乘以两个候选中较大的半径，作为去重距离阈值。
 bool overlaps(const Detection &c, const vector<Detection> &kept, double factor) {
     for (const Detection &other : kept) {
         double distance = norm(c.center - other.center);
@@ -69,7 +77,10 @@ bool overlaps(const Detection &c, const vector<Detection> &kept, double factor) 
     }
     return false;
 }
-// 对孤立的绿色区域检查圆度。多个球粘连时，整块区域的形状不能代表单个球。
+// 只检查包含候选中心的轮廓，不让旁边的绿色物体影响判断。
+// 若轮廓碰到局部窗口边缘，或面积明显大于单球，说明可能是粘连区域；
+// 此时整体圆度不能代表单颗球，交给后面的邻域和霍夫圆步骤处理。
+// 其余孤立区域用凸包的 4π×面积/周长² 计算圆度，以排除绿色方块。
 bool isolatedShape(const Mat &mask, const Detection &c) {
     const int extent = cvCeil(c.radius * 1.6);
     const Rect roi = Rect(cvRound(c.center.x) - extent, cvRound(c.center.y) - extent,
@@ -96,7 +107,9 @@ bool isolatedShape(const Mat &mask, const Detection &c) {
     }
     return false;
 }
-// 只检查球心附近的像素，计算绿色占比、饱和度中位数和亮度波动。
+// 只检查半径 0.8R 的中心圆盘，减少球边阴影和邻球对颜色判断的影响。
+// 绿色占比要求中心确实落在目标上；饱和度中位数和亮度标准差用于
+// 抑制包装印刷、强纹理等恰好呈圆形的干扰物。
 bool plausibleColor(const Mat &hsv, const Mat &mask, const Detection &c, const Config &cfg) {
     const float r = c.radius * 0.8f;
     const Rect roi = Rect(cvFloor(c.center.x - r), cvFloor(c.center.y - r), cvCeil(2 * r) + 1,
@@ -121,13 +134,16 @@ bool plausibleColor(const Mat &hsv, const Mat &mask, const Detection &c, const C
     }
     if (!count || double(green) / count < cfg.color_fraction)
         return false;
+    // 只需要中位数，不必将所有像素排序；nth_element 可直接定位中间值。
     std::nth_element(saturation.begin(), saturation.begin() + saturation.size() / 2,
                      saturation.end());
     const double stddev = std::sqrt(std::max(0., sqsum / count - (sum / count) * (sum / count)));
     return saturation[saturation.size() / 2] <= cfg.max_saturation &&
            stddev <= cfg.max_value_stddev;
 }
-// 距离图的局部峰顶给出候选球心。同一个平坦峰顶只取一次。
+// 距离变换值表示绿色像素到最近非绿色像素的距离。
+// 一个圆形区域的中心通常是局部峰，峰值近似其半径。
+// 膨胀图提供局部最大值；连通域把同一块平坦峰顶合并成一个候选。
 vector<Detection> distancePeaks(const Mat &distance, const Mat &mask, const Config &cfg) {
     const int longest = std::max(mask.rows, mask.cols);
     const int kernel = std::max(5, (int(longest * 0.012) / 2) * 2 + 1);
@@ -146,6 +162,7 @@ vector<Detection> distancePeaks(const Mat &distance, const Mat &mask, const Conf
         if (c.support >= cfg.relaxed_support && isolatedShape(mask, c))
             peaks.push_back(c);
     }
+    // 先保留圆周支持率高的候选，再按中心距离去掉重复峰。
     std::stable_sort(peaks.begin(), peaks.end(), hasMoreSupport);
     vector<Detection> kept;
     for (const Detection &c : peaks) {
@@ -155,7 +172,9 @@ vector<Detection> distancePeaks(const Mat &distance, const Mat &mask, const Conf
     }
     return kept;
 }
-// 数一数每个半径附近有多少个相似半径，选出邻居最多的那个。
+// 数一数每个可靠候选附近有多少个相似半径，选出邻居最多的那个。
+// 这样大绿球即使形成峰，也不易把小球的目标尺度带偏。
+// 没有可靠种子时返回 0，表示自动模式无法估计目标尺度。
 float dominantRadius(const vector<Detection> &seeds) {
     float best = 0;
     std::size_t best_count = 0;
@@ -173,12 +192,15 @@ float dominantRadius(const vector<Detection> &seeds) {
     }
     return best;
 }
-// 提取绿色区域，同时保留 HSV 图供后面检查球的颜色。
-Mat getGreenMask(const Mat &bgr, const Config &cfg, Mat &hsv) {
+// 先用 HSV 做宽范围颜色分割，再用 BGR 的 G-R、G-B 差值筛选。
+// HSV 图还会被后续的候选中心颜色检查使用，避免重复转换。
+Mat getGreenMask(const Mat &bgr, const Config &cfg, Mat &hsv, Mat &hsv_mask, Mat &color_mask) {
     Mat mask;
     cvtColor(bgr, hsv, COLOR_BGR2HSV);
     inRange(hsv, Scalar(cfg.hue_min, cfg.saturation_min, cfg.value_min),
             Scalar(cfg.hue_max, 255, 255), mask);
+    // 保存颜色筛选的两个阶段，便于观察误检是在哪一道筛选中产生的。
+    hsv_mask = mask.clone();
     for (int y = 0; y < bgr.rows; ++y)
         for (int x = 0; x < bgr.cols; ++x) {
             const Vec3b pixel = bgr.at<Vec3b>(y, x);
@@ -186,14 +208,33 @@ Mat getGreenMask(const Mat &bgr, const Config &cfg, Mat &hsv) {
                 int(pixel[1]) - pixel[0] < cfg.green_blue_min)
                 mask.at<unsigned char>(y, x) = 0;
         }
-    // 闭运算填上小孔，中值滤波去除零散噪点。
+    color_mask = mask.clone();
+    // 核大小随图像长边缩放并保持奇数；闭运算填小孔，中值滤波去散点。
     const int k = std::max(5, (int(std::max(bgr.rows, bgr.cols) * 0.003) / 2) * 2 + 1);
     morphologyEx(mask, mask, MORPH_CLOSE, getStructuringElement(MORPH_ELLIPSE, {k, k}));
     medianBlur(mask, mask, 5);
     return mask;
 }
 
-// 在灰度图和绿色掩膜中找圆，再用颜色和邻居筛选候选球。
+// 将某一步已经选出的候选画在原图副本上。
+// 黄色圈表示拟合半径，红点表示中心；左上角的数字是当前步骤的候选数量。
+Mat showCandidates(const Mat &bgr, const vector<Detection> &candidates, const string &stage) {
+    Mat image = bgr.clone();
+    for (const Detection &candidate : candidates) {
+        const Point center(cvRound(candidate.center.x), cvRound(candidate.center.y));
+        circle(image, center, cvRound(candidate.radius), {0, 220, 255}, 2, LINE_AA);
+        circle(image, center, 3, {0, 0, 255}, FILLED, LINE_AA);
+    }
+    rectangle(image, {0, 0}, {std::min(460, image.cols), std::min(40, image.rows)}, {30, 30, 30},
+              FILLED);
+    putText(image, stage + ": " + to_string(candidates.size()), {8, 27}, FONT_HERSHEY_SIMPLEX, 0.7,
+            {255, 255, 255}, 2, LINE_AA);
+    return image;
+}
+
+// 距离峰难以分开互相接触的小球，所以再用霍夫圆寻找圆形边缘。
+// 灰度图保留阴影形成的球间边缘；掩膜图补充灰度对比度弱的球。
+// 两路候选均经过相同的去重、颜色、形状和圆周支持率检查。
 void findRoundPellets(const Mat &bgr, const Mat &hsv, const Config &cfg,
                       const vector<Detection> &strong, Result &result) {
     // 在灰度图中寻找圆，两颗绿球交界处的阴影也可以形成边缘。
@@ -205,6 +246,8 @@ void findRoundPellets(const Mat &bgr, const Mat &hsv, const Config &cfg,
     const int rmax = std::max(rmin + 1, cvRound(1.25 * result.estimated_radius));
     HoughCircles(gray, circles, HOUGH_GRADIENT, 1, std::max(2., 1.25 * result.estimated_radius), 55,
                  cfg.hough_votes, rmin, rmax);
+    // 用灰度霍夫圆的面积总和粗略判断是否密集；它不是严格的像素占有率，
+    // 因为圆可能重叠，所以只用作启发式开关。
     double occupied = 0;
     for (const Vec3f &circle_data : circles) {
         occupied += CV_PI * circle_data[2] * circle_data[2];
@@ -224,6 +267,7 @@ void findRoundPellets(const Mat &bgr, const Mat &hsv, const Config &cfg,
             continue;
         c.support = boundarySupport(result.mask, c);
         int neighbours = countNeighbours(c, strong, 4 * result.estimated_radius);
+        // 密集区域或可靠邻球较多时，接触边界通常不完整，因此放宽门槛。
         const double required =
             (result.densely_packed || neighbours >= 2) ? cfg.dense_support : cfg.seed_support;
         if (c.support >= required)
@@ -231,7 +275,9 @@ void findRoundPellets(const Mat &bgr, const Mat &hsv, const Config &cfg,
     }
 }
 
-// 对密集盒装场景，利用露出的轮廓补回被遮住一侧的小球。
+// 对密集场景尝试从部分可见轮廓恢复小球。
+// 最小外接圆给出候选尺寸；面积覆盖率和外圈弧长限制用于排除
+// 完整大块绿色区域及细碎噪点。该步骤只在密集场景启用。
 void findCoveredPellets(Result &result) {
     vector<vector<Point>> contours;
     findContours(result.mask, contours, RETR_EXTERNAL, CHAIN_APPROX_NONE);
@@ -244,6 +290,7 @@ void findCoveredPellets(Result &result) {
         const double coverage = contourArea(contour) / (CV_PI * c.radius * c.radius);
         if (coverage < MIN_ARC_AREA || coverage > MAX_ARC_AREA)
             continue;
+        // 统计靠近拟合圆外圈的轮廓点，要求有足够长的可见弧。
         int arc = 0;
         for (const Point &point : contour) {
             const double distance = norm(Point2f(point) - c.center);
@@ -258,6 +305,8 @@ void findCoveredPellets(Result &result) {
     }
 }
 
+// 在原图副本上绘制结果，不改变调用者传入的图片。
+// 先按从上到下、从左到右排序，使每次运行的编号更容易比较。
 void drawResult(Result &result, const Mat &bgr) {
     result.annotated = bgr.clone();
     std::sort(result.balls.begin(), result.balls.end(), comesBefore);
@@ -282,6 +331,7 @@ void drawResult(Result &result, const Mat &bgr) {
 }
 } // namespace
 void Config::validate() const {
+    // 文件里的坏参数应在运行前报错；支持率和占比必须在 0～1 范围。
     if (hue_min < 0 || hue_max > 179 || hue_min > hue_max || saturation_min < 0 ||
         saturation_min > 255 || value_min < 0 || value_min > 255 || green_red_min < 0 ||
         green_red_min > 255 || green_blue_min < 0 || green_blue_min > 255 ||
@@ -302,6 +352,7 @@ Config Config::load(const string &path) {
     if (!fs.isOpened())
         throw runtime_error("Cannot open configuration: " + path);
     // 从默认配置开始，只覆盖文件中实际填写的参数。
+    // OpenCV FileStorage 的空节点表示该字段未提供，不等于数值 0。
     if (!fs["hue_min"].empty()) {
         fs["hue_min"] >> c.hue_min;
     }
@@ -366,11 +417,12 @@ Result Detector::run(const Mat &bgr) const {
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     Result result;
     Mat hsv;
-    result.mask = getGreenMask(bgr, config_, hsv);
-    // 距离峰给出候选球心，高支持率的候选用于估计小球半径。
+    result.mask = getGreenMask(bgr, config_, hsv, result.hsv_mask, result.color_mask);
+    // 第一步：绿色掩膜与距离变换。高支持率的距离峰用于确定尺度。
     distanceTransform(result.mask, result.distance, DIST_L2, 5);
     GaussianBlur(result.distance, result.distance, {0, 0}, 1);
     const vector<Detection> peaks = distancePeaks(result.distance, result.mask, config_);
+    result.peak_view = showCandidates(bgr, peaks, "Distance peaks");
     vector<Detection> seeds;
     for (const Detection &c : peaks) {
         if (c.support >= config_.seed_support) {
@@ -378,17 +430,21 @@ Result Detector::run(const Mat &bgr) const {
         }
     }
     if (config_.radius > 0) {
+        // 手动半径适用于固定拍摄距离；自动半径需要足够多的可靠种子。
         result.estimated_radius = config_.radius;
     } else {
         result.estimated_radius = dominantRadius(seeds);
     }
     if (result.estimated_radius > 0) {
+        // 第二步：先接受尺寸合适的可靠峰，再补充接触球和霍夫圆候选。
         for (const Detection &c : seeds) {
             if (c.radius >= result.estimated_radius * config_.min_radius_ratio &&
                 c.radius <= result.estimated_radius * config_.max_radius_ratio)
                 result.balls.push_back(c);
         }
+        result.seed_view = showCandidates(bgr, result.balls, "Reliable seeds");
         // 粘连处的边界可能不完整，用附近已经确认的小球辅助判断。
+        // strong 在补全前复制，避免后加候选互相提高可信度。
         const vector<Detection> strong = result.balls;
         for (const Detection &c : peaks) {
             if (c.support >= config_.seed_support ||
@@ -400,11 +456,21 @@ Result Detector::run(const Mat &bgr) const {
             if (neighbours >= 2 && plausibleColor(hsv, result.mask, c, config_))
                 result.balls.push_back(c);
         }
+        result.neighbor_view = showCandidates(bgr, result.balls, "Neighbour completion");
         findRoundPellets(bgr, hsv, config_, strong, result);
+        result.hough_view = showCandidates(bgr, result.balls, "Hough completion");
         if (result.densely_packed) {
+            // 第三步：只在密集场景尝试从部分可见弧恢复遮挡目标。
             findCoveredPellets(result);
         }
     }
+    // 即使没有估计出目标半径，也输出空候选图，让每张图片有相同的步骤文件。
+    if (result.seed_view.empty()) {
+        result.seed_view = showCandidates(bgr, result.balls, "Reliable seeds");
+        result.neighbor_view = showCandidates(bgr, result.balls, "Neighbour completion");
+        result.hough_view = showCandidates(bgr, result.balls, "Hough completion");
+    }
+    result.covered_view = showCandidates(bgr, result.balls, "Visible arc completion");
     drawResult(result, bgr);
     result.milliseconds =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();

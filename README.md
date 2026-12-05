@@ -33,7 +33,7 @@ Docker 镜像会在构建时运行合成测试；具体镜像构建仍需在自�
 bash tools/run_demo.sh my-images result
 ```
 
-`--input` 接受单张图片或目录；目录模式只扫描当前层，支持 JPG、PNG、BMP、TIFF、WebP。`--output` 默认为 `result`。`--config` 读取 OpenCV YAML 配置，省略时使用代码中的同一组默认值。`--radius` 为小球在**原图中的像素半径**，0 表示自动估计；它不是毫米值。`--debug` 保存中间掩膜和距离图。`--show` 打开预览窗口，按任意键查看下一张，Esc 关闭预览。`--video FILE.avi` 生成 MJPEG 演示视频，需有相应的 OpenCV 视频编码支持。
+`--input` 接受单张图片或目录；目录模式只扫描当前层，支持 JPG、PNG、BMP、TIFF、WebP。`--output` 默认为 `result`。`--config` 读取 OpenCV YAML 配置，省略时使用代码中的同一组默认值。`--radius` 为小球在**原图中的像素半径**，0 表示自动估计；它不是毫米值。每一步处理图默认都会保存；`--debug` 额外保存兼容旧版文件名的掩膜和距离图。`--show` 打开预览窗口，按任意键查看下一张，Esc 关闭预览。`--video FILE.avi` 生成 MJPEG 演示视频，需有相应的 OpenCV 视频编码支持。
 
 无桌面环境下不要启用 `--show`。建议把输入与输出放在不同目录，避免将上次生成的标注图再次当作输入。
 
@@ -42,9 +42,20 @@ bash tools/run_demo.sh my-images result
 | 文件 | 内容 |
 |---|---|
 | `counts.csv` | 每张图的计数、估计半径、密集标志、耗时和处理状态 |
-| `*_annotated.jpg` | 红色边界框、黄色拟合圆、编号及总数 |
+| `*_00_input.jpg` | 输入图片副本，便于与后续步骤比较 |
+| `*_01_hsv_mask.png` | HSV 阈值后的初始绿色区域 |
+| `*_02_bgr_mask.png` | 增加 G-R、G-B 检查后的绿色区域 |
+| `*_03_clean_mask.png` | 闭运算和中值滤波后的掩膜 |
+| `*_04_distance.png` | 距离变换的伪彩色可视化 |
+| `*_05_distance_peaks.jpg` | 通过初步筛选的距离峰候选 |
+| `*_06_reliable_seeds.jpg` | 用于确定目标尺度的可靠种子 |
+| `*_07_neighbor_completion.jpg` | 邻域补全后的候选 |
+| `*_08_hough_completion.jpg` | 霍夫圆补全后的候选 |
+| `*_09_occlusion_completion.jpg` | 可见弧补全后的候选；非密集图与上一步相同 |
+| `*_10_final.jpg` | 最终框、拟合圆、编号和数量 |
+| `*_annotated.jpg` | 与第 10 步相同，保留旧版文件名 |
 | `*_detections.json` | 球心、半径、边界框、圆周支持率和候选来源 |
-| `*_mask.png`、`*_distance.png` | `--debug` 时保存的绿色掩膜和距离变换可视化 |
+| `*_mask.png`、`*_distance.png` | `--debug` 时额外保存的旧版调试文件名 |
 | 指定的 AVI 文件 | `--video` 时生成的输入与检测结果演示 |
 
 批处理时单张图片解码或写入失败会记录在 CSV 中，并继续处理其他图片；最终退出码为 1。参数或整体初始化错误返回 2，成功返回 0。
@@ -83,4 +94,4 @@ bash tools/run_demo.sh my-images result
 
 ## 开源与材料来源
 
-代码以 [MIT License](LICENSE) 发布。原先开发使用的赛事题面与从题面提取的图片不在公开源码中；本许可证只覆盖本仓库现有代码和文档，不授予任何第三方素材的再分发权。**旧仓库的 Git 历史仍可能包含赛事材料；公开发布时请从当前清理后的文件创建全新的仓库，不要推送旧 `.git` 历史。**
+代码以 [MIT License](LICENSE) 发布。原先开发使用的赛事题面与从题面提取的图片不在 Git 跟踪的源码中；本许可证只覆盖本仓库代码和文档，不授予任何第三方素材的再分发权。当前本地 `result/` 包含赛事示例的检测结果，已被 Git 忽略；公开发布时请只提交 Git 跟踪的源码文件，不要强制添加 `result/`。

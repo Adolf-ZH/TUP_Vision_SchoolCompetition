@@ -1,20 +1,29 @@
 %YAML:1.0
-# 色调范围为 0～179。半径使用原图像素，填 0 表示自动估计。
+# OpenCV FileStorage 使用此 YAML 头。所有参数都可按新相机和光照重新调节。
+# HSV 的 H 范围为 0～179，S/V 范围为 0～255。
+# 先做 HSV 筛选，再要求 G 分量比 R、B 分量高出指定值。
 hue_min: 26
 hue_max: 58
 saturation_min: 38
 value_min: 40
 green_red_min: 2
 green_blue_min: 5
+# 半径单位是原图像素，不是毫米；0 表示使用可靠候选自动估计。
 radius: 0.
+# 距离峰最小值 = 图像长边 × 下列比例。
 min_radius_fraction: 0.009
+# 支持率是 72 条射线中，边界落在预期半径附近的比例。
 seed_support: 0.64
 relaxed_support: 0.50
+# 候选半径相对估计小球半径的上下界。
 min_radius_ratio: 0.65
 max_radius_ratio: 1.4
+# 霍夫圆的投票阈值；降低会增加候选，也可能增加误检。
 hough_votes: 12.
+# 密集场景判据以及密集场景允许的最低圆周支持率。
 dense_occupancy: 0.42
 dense_support: 0.20
+# 补全候选中心区域的绿色占比与颜色纹理限制。
 color_fraction: 0.82
 max_saturation: 130.
 max_value_stddev: 21.
