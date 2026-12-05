@@ -2,7 +2,7 @@
 
 基于 C++17、OpenCV 和 CMake 的图像检测示例。输入单张图片或图片目录，输出绿色小球的拟合圆、边界框、计数和逐目标 JSON。算法不使用神经网络或在线服务；默认参数面向浅绿色、尺寸相近的球体，换相机或光照后需要重新调参。
 
-本仓库公开的是算法与合成测试，**不附带赛事题面、赛事示例图片或实测准确率数据**。项目开发过程使用了 Codex AI 辅助。请勿把本项目的输出视为比赛官方真值。
+仓库包含赛事题目提供的五张示例图片及其检测过程图，图片来源见 [来源说明](samples/来源说明.txt)。图片与衍生可视化结果不适用代码的 MIT 许可证。项目开发过程使用了 Codex AI 辅助；示例图片没有官方计数真值，不能把程序输出当作准确率。
 
 纯文字讲解的算法思路和逐步筛选过程见 [算法.txt](算法.txt)。
 
@@ -27,6 +27,14 @@ docker run --rm -v "$PWD/my-images:/data:ro" -v "$PWD/result:/output" \
 Docker 镜像会在构建时运行合成测试；具体镜像构建仍需在自己的环境验证。
 
 ## 使用
+
+仓库内的五张赛事示例可直接用于复现下方展示：
+
+```bash
+./build/pellet_counter --input samples --config config/default.yaml --output result --debug
+```
+
+其他图片的用法：
 
 ```bash
 ./build/pellet_counter --input photo.jpg --config config/default.yaml --output result
@@ -61,6 +69,19 @@ bash tools/run_demo.sh my-images result
 | 指定的 AVI 文件 | `--video` 时生成的输入与检测结果演示 |
 
 批处理时单张图片解码或写入失败会记录在 CSV 中，并继续处理其他图片；最终退出码为 1。参数或整体初始化错误返回 2，成功返回 0。
+
+## 结果展示（赛事示例）
+
+以下图片来自 `samples/scene-004.jpg`，展示盒装绿球与白球混杂场景。算法在这张示例图中输出 22 个候选；赛题未提供官方真值，因此这里展示的是**程序结果，不是准确率证明**。完整的五张图片及每一步处理图都在 [`result/`](result/) 中。
+
+| 输入图片 | 最终框选与计数 |
+|---|---|
+| ![盒装场景输入](result/scene-004.jpg_00_input.jpg) | ![盒装场景检测结果](result/scene-004.jpg_10_final.jpg) |
+
+| 清理后的绿色掩膜 | 距离变换可视化 |
+|---|---|
+| ![绿色掩膜](result/scene-004.jpg_03_clean_mask.png) | ![距离变换](result/scene-004.jpg_04_distance.png) |
+
 
 ## 算法流程：对应 `result/` 中的 00–10 步
 
@@ -140,4 +161,4 @@ bash tools/run_demo.sh my-images result
 
 ## 开源与材料来源
 
-代码以 [MIT License](LICENSE) 发布。原先开发使用的赛事题面与从题面提取的图片不在 Git 跟踪的源码中；本许可证只覆盖本仓库代码和文档，不授予任何第三方素材的再分发权。当前本地 `result/` 包含赛事示例的检测结果，已被 Git 忽略；公开发布时请只提交 Git 跟踪的源码文件，不要强制添加 `result/`。
+代码和原创文档以 [MIT License](LICENSE) 发布。`samples/` 的赛事示例图片及 `result/` 中由其生成的图片、数据不包含在此授权内，来源和限制见 [来源说明](samples/来源说明.txt)。原始赛题 PDF 未上传。

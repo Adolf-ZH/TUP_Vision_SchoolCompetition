@@ -1,0 +1,6 @@
+file,count,estimated_radius_px,dense,milliseconds,status
+"samples/scene-000.jpg",22,26.0365,0,34.1865,ok
+"samples/scene-001.jpg",22,29.8199,0,113.793,ok
+"samples/scene-002.jpg",22,16.0537,0,42.9515,ok
+"samples/scene-003.jpg",22,21.3547,0,95.719,ok
+"samples/scene-004.jpg",22,38.4014,1,79.3834,ok

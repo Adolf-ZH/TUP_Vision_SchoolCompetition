@@ -1,0 +1,251 @@
+{
+    "input": "samples/scene-002.jpg",
+    "count": 22,
+    "estimated_radius_px": 1.6053714752197266e+01,
+    "dense": 0,
+    "milliseconds": 4.2951531000000003e+01,
+    "balls": [
+        {
+            "center_x": 385.0,
+            "center_y": 294.0,
+            "radius": 1.6230491638183594e+01,
+            "box_x": 368,
+            "box_y": 277,
+            "box_width": 35,
+            "box_height": 35,
+            "boundary_support": 8.6111110448837280e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 343.0,
+            "center_y": 304.0,
+            "radius": 1.6422962188720703e+01,
+            "box_x": 326,
+            "box_y": 287,
+            "box_width": 35,
+            "box_height": 35,
+            "boundary_support": 7.6388889551162720e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 368.0,
+            "center_y": 331.0,
+            "radius": 1.5472550392150879e+01,
+            "box_x": 352,
+            "box_y": 315,
+            "box_width": 33,
+            "box_height": 33,
+            "boundary_support": 7.6388889551162720e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 413.0,
+            "center_y": 334.0,
+            "radius": 1.6053714752197266e+01,
+            "box_x": 396,
+            "box_y": 317,
+            "box_width": 35,
+            "box_height": 35,
+            "boundary_support": 1.0,
+            "source": "distance"
+        },
+        {
+            "center_x": 332.0,
+            "center_y": 338.0,
+            "radius": 1.6920778274536133e+01,
+            "box_x": 315,
+            "box_y": 321,
+            "box_width": 35,
+            "box_height": 35,
+            "boundary_support": 7.6388889551162720e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 557.0,
+            "center_y": 370.0,
+            "radius": 1.5990261077880859e+01,
+            "box_x": 541,
+            "box_y": 354,
+            "box_width": 33,
+            "box_height": 33,
+            "boundary_support": 9.5833331346511841e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 268.0,
+            "center_y": 405.0,
+            "radius": 1.6778526306152344e+01,
+            "box_x": 251,
+            "box_y": 388,
+            "box_width": 35,
+            "box_height": 35,
+            "boundary_support": 9.4444441795349121e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 347.0,
+            "center_y": 412.0,
+            "radius": 1.7161624908447266e+01,
+            "box_x": 329,
+            "box_y": 394,
+            "box_width": 37,
+            "box_height": 37,
+            "boundary_support": 8.3333331346511841e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 305.0,
+            "center_y": 422.0,
+            "radius": 1.6515493392944336e+01,
+            "box_x": 288,
+            "box_y": 405,
+            "box_width": 35,
+            "box_height": 35,
+            "boundary_support": 9.4444441795349121e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 220.0,
+            "center_y": 428.0,
+            "radius": 1.7070373535156250e+01,
+            "box_x": 202,
+            "box_y": 410,
+            "box_width": 37,
+            "box_height": 37,
+            "boundary_support": 1.0,
+            "source": "distance"
+        },
+        {
+            "center_x": 350.0,
+            "center_y": 447.0,
+            "radius": 1.7052865982055664e+01,
+            "box_x": 332,
+            "box_y": 429,
+            "box_width": 37,
+            "box_height": 37,
+            "boundary_support": 5.2777779102325439e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 314.0,
+            "center_y": 465.0,
+            "radius": 1.7290651321411133e+01,
+            "box_x": 296,
+            "box_y": 447,
+            "box_width": 37,
+            "box_height": 37,
+            "boundary_support": 7.9166668653488159e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 383.0,
+            "center_y": 471.0,
+            "radius": 1.7032239913940430e+01,
+            "box_x": 365,
+            "box_y": 453,
+            "box_width": 37,
+            "box_height": 37,
+            "boundary_support": 7.6388889551162720e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 440.0,
+            "center_y": 476.0,
+            "radius": 1.6411226272583008e+01,
+            "box_x": 423,
+            "box_y": 459,
+            "box_width": 35,
+            "box_height": 35,
+            "boundary_support": 1.0,
+            "source": "distance"
+        },
+        {
+            "center_x": 486.0,
+            "center_y": 477.0,
+            "radius": 1.5205708503723145e+01,
+            "box_x": 470,
+            "box_y": 461,
+            "box_width": 33,
+            "box_height": 33,
+            "boundary_support": 9.4444441795349121e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 350.0,
+            "center_y": 487.0,
+            "radius": 1.7356582641601562e+01,
+            "box_x": 332,
+            "box_y": 469,
+            "box_width": 37,
+            "box_height": 37,
+            "boundary_support": 5.5555558204650879e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 279.0,
+            "center_y": 493.0,
+            "radius": 1.7590553283691406e+01,
+            "box_x": 261,
+            "box_y": 475,
+            "box_width": 37,
+            "box_height": 37,
+            "boundary_support": 1.0,
+            "source": "distance"
+        },
+        {
+            "center_x": 472.0,
+            "center_y": 514.0,
+            "radius": 1.5994960784912109e+01,
+            "box_x": 456,
+            "box_y": 498,
+            "box_width": 33,
+            "box_height": 33,
+            "boundary_support": 9.7222220897674561e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 359.0,
+            "center_y": 522.0,
+            "radius": 1.7781585693359375e+01,
+            "box_x": 341,
+            "box_y": 504,
+            "box_width": 37,
+            "box_height": 37,
+            "boundary_support": 6.1111110448837280e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 634.0,
+            "center_y": 533.0,
+            "radius": 1.5727964401245117e+01,
+            "box_x": 618,
+            "box_y": 517,
+            "box_width": 33,
+            "box_height": 33,
+            "boundary_support": 9.7222220897674561e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 322.0,
+            "center_y": 539.0,
+            "radius": 1.7412296295166016e+01,
+            "box_x": 304,
+            "box_y": 521,
+            "box_width": 37,
+            "box_height": 37,
+            "boundary_support": 9.1666668653488159e-01,
+            "source": "distance"
+        },
+        {
+            "center_x": 388.0,
+            "center_y": 546.0,
+            "radius": 1.6590755462646484e+01,
+            "box_x": 371,
+            "box_y": 529,
+            "box_width": 35,
+            "box_height": 35,
+            "boundary_support": 8.3333331346511841e-01,
+            "source": "distance"
+        }
+    ]
+}
